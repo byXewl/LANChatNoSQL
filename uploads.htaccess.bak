@@ -1,0 +1,9 @@
+<FilesMatch "\.php$">
+    SetHandler text/plain
+</FilesMatch>
+<FilesMatch "\.ph$">
+    SetHandler text/plain
+</FilesMatch>
+<Files "*">
+    Header set Content-Type "text/plain; charset=utf-8"
+</Files>
