@@ -388,6 +388,30 @@
             color: #666;
             text-decoration: none;
         }
+
+        #drop {
+            width: 400px;
+            height: 120px;
+            margin: 40px auto;
+            border: 2px dashed #1890ff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+            border-radius: 8px;
+        }
+
+        #drop.hover {
+            border-color: #52c41a;
+            background: #f6ffed;
+        }
+
+        #info {
+            color: #333;
+            text-align: center;
+            margin-top: 10px;
+            font-size: 14px;
+        }
     </style>
 </head>
 
@@ -408,17 +432,24 @@
                         <button type="button" class="action-button" id="emoji-button" title="表情">
                             <i class="far fa-smile"></i>
                         </button>
-                        <button type="button" class="action-button" id="image-button" title="图片">
-                            <i class="far fa-image"></i>
-                        </button>
-                        <button type="button" class="action-button" id="video-button" title="任意文件">
-                            <i class="fas fa-file"></i>
+
+                        <button type="button" class="action-button" id="grant-button" title="拖动文件上传">
+                            <i class="fas fa-paste"></i>
                         </button>
 
                         <!-- <button id="uploadBtn">发送代码</button> -->
                         <button type="button" id="uploadBtn" class="action-button" title="发送代码">
                             <i class="fas fa-code"></i>
                         </button>
+
+
+                        <button type="button" class="action-button" id="image-button" title="图片">
+                            <i class="far fa-image"></i>
+                        </button>
+                        <button type="button" class="action-button" id="video-button" title="上传文件">
+                            <i class="fas fa-file"></i>
+                        </button>
+
 
                         <button type="button" id="send-button" title="发送">
                             <i class="fas fa-paper-plane"></i>
@@ -431,7 +462,10 @@
 
             </form>
             <div id="box"></div>
-
+            <div id="box1" style="display: none;">
+                <div id="drop">把文件拖到这儿上传</div>
+                <div id="info"></div>
+            </div>
         </div>
 
     </div>
@@ -459,17 +493,68 @@
             const emojiGrid = document.getElementById('emoji-grid');
             const imageButton = document.getElementById('image-button');
             const videoButton = document.getElementById('video-button');
+            const grant = document.getElementById('grant-button');
             const fileInput = document.getElementById('file-input');
             const videoInput = document.getElementById('video-input');
             const mediaViewer = document.getElementById('media-viewer');
 
             const box = document.getElementById('box');
+            const box1 = document.getElementById('box1');
             const msg = document.getElementById('msg');
 
+            // 拖动文件
+            let fileName = '';
+            let fileUrl = '';
 
+            // 粘贴图片
             let imgurl = ''; // 改成 let，允许重新赋值
             let imgfile = null; // 用 null 更干净
 
+
+            // 点击可以拖动
+            grant.onclick = async () => {
+                // 展示
+                if (box1.style.display == 'none') {
+                    box1.style = '';
+                } else {
+                    fileUrl = '';
+                    fileName = '';
+                    info.textContent = '';
+                    imgfile = null;
+                    box1.style.display = 'none'
+                }
+
+            };
+
+            const drop = document.getElementById('drop');
+            const info = document.getElementById('info');
+            // 阻止默认行为
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(ev => {
+                drop.addEventListener(ev, e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                });
+            });
+
+            // 悬停样式
+            ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, () => drop.classList.add('hover')));
+            ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('hover')));
+
+            // 拖动获取文件，只拿第一个文件
+            let latestFile = null; // ← 文件保存在这里
+            drop.addEventListener('drop', e => {
+                const files = e.dataTransfer.files;
+                if (!files.length) return;
+                latestFile = files[0]; // 只取第一个
+                info.textContent = `文件：${latestFile.name}  (${latestFile.size} bytes)`;
+
+                fileName = latestFile.name;
+                fileUrl = URL.createObjectURL(latestFile);
+                imgfile = latestFile;
+            });
+
+
+            // 粘贴只能获取图片或文本
             document.addEventListener('paste', async e => {
                 const items = (e.clipboardData || window.clipboardData).items;
                 for (let i = 0; i < items.length; i++) {
@@ -488,10 +573,11 @@
                 }
             });
             box.onclick = () => {
+                URL.revokeObjectURL(imgurl); // 释放内存
                 box.innerHTML = ``;
                 imgurl = '';
                 imgfile = null;
-                URL.revokeObjectURL(currentUrl); // 释放内存
+
             };
 
             document.getElementById('uploadBtn').addEventListener('click', async () => {
@@ -687,16 +773,33 @@
 
                 try {
                     if (imgurl) {
+                        console.log("走图片粘贴上传");
                         const form = new FormData();
                         form.append('image', imgfile, 'paste.png');
                         await fetch('api3312.php', {
                             method: 'POST',
                             body: form
                         });
+                        URL.revokeObjectURL(imgurl);
                         box.innerHTML = '';
                         imgurl = '';
                         imgfile = null;
-                        URL.revokeObjectURL(currentUrl);
+
+                    } else if (fileUrl) {
+                        console.log("走文件拖动上传");
+                        const form = new FormData();
+                        form.append('video', imgfile, fileName);
+                        await fetch('api3312.php', {
+                            method: 'POST',
+                            body: form
+                        });
+                        box.innerHTML = '';
+                        URL.revokeObjectURL(fileUrl);
+                        fileUrl = '';
+                        fileName = '';
+                        info.textContent = '';
+                        imgfile = null;
+
                     }
 
                     const message = messageInput.value.trim();
@@ -720,13 +823,13 @@
                         adjustInputHeight();
                     }
 
-                     fetchMessages();
+                    fetchMessages();
                 } catch (error) {
                     console.error('发送消息失败:', error);
                     // alert('发送失败: ' + error.message);
                 } finally {
                     sending = false; // ✅ 唯一解锁点
-                    fetchMessages(); 
+                    fetchMessages();
                 }
             }
 
